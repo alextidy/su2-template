@@ -1,0 +1,39 @@
+{
+ "_comment": [
+  "EXTERNAL AERODYNAMICS mesh settings for tools/mesh/generate_mesh.py (used by default; --config to pick another).",
+  "The backend (the mesher driver) is not set here: pass --backend, add \"backend\" to settings, or export SU2T_MESH_BACKEND.",
+  "Body in a far-field box: region external (mesh outside the geometry), box sized in body lengths L (largest body dimension).",
+  "Half model: the CAD is cut at the symmetry plane y = 0 (cut_planes) and the box starts at y = 0 (abs); full model:",
+  "  drop cut_planes, set y to [10, 10], drop the symmetry patch (add ymin to farfield) and MARKER_SYM from the config.",
+  "Patches: symmetry = ymin, farfield = the five other faces; every other boundary face (the body) is the wall.",
+  "Units: meshers usually write the mesh in CAD units. SU2 lengths are SI, so prep_scale 0.001 converts a mm mesh to metres",
+  "  in su2_mesh_prep (geometry_unit tells the mesher the CAD unit, where it wants it). Check: the bbox in mesh/<name>.json.",
+  "Resolution: base_cells = cells across the box on x at level 0, wall_level = refinements toward the wall; edge refinement for",
+  "  leading / trailing edges and tips. Add wake / vortex regions from geom/refinement/ or as boxes / cylinders (refinement_regions).",
+  "Boundary layer (RANS with resolved walls, y+ ~ 1): boundary_layer, e.g.",
+  "  {\"first_layer\": 1e-5, \"num_layers\": 20, \"growth_rate\": 1.2, \"units\": \"geometry\"} (geometry units);",
+  "  without it, use a wall function (MARKER_WALL_FUNCTIONS) or accept a coarse y+.",
+  "Every key: the MESH and SETTINGS blocks of tools/mesh/generate_mesh.py; mesher-specific ones go in backend_options."
+ ],
+ "settings": {
+  "geometry": null,
+  "wall_marker": "MARKER_HEATFLUX",
+  "wall_name": "wall",
+  "su2_prep": true,
+  "prep_scale": 0.001
+ },
+ "mesh": {
+  "region": "external",
+  "domain": {"body_lengths": {"x": [10, 20], "y": [{"abs": 0.0}, 10], "z": [10, 10]}},
+  "cut_planes": ["y=0"],
+  "geometry_unit": 0.001,
+  "base_cells": 30,
+  "wall_level": 5,
+  "edge_refinement": {"sharp_edges": true, "thin_walls": true, "levels": 1},
+  "patches": [
+   {"name": "symmetry", "su2": "MARKER_SYM", "faces": ["ymin"]},
+   {"name": "farfield", "su2": "MARKER_FAR", "faces": ["xmin", "xmax", "ymax", "zmin", "zmax"]}
+  ]
+ },
+ "backend_options": {}
+}

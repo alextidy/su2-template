@@ -1,0 +1,40 @@
+{
+ "_comment": [
+  "TURBOMACHINERY mesh settings for tools/mesh/generate_mesh.py (used by default; --config to pick another).",
+  "The backend (the mesher driver) is not set here: pass --backend, add \"backend\" to settings, or export SU2T_MESH_BACKEND.",
+  "One periodic blade passage: geom/main/passage.stl is the closed FLUID domain of one passage (region internal), in mm,",
+  "  with the rotation axis along +z. Its boundary surfaces are selected by the STLs in geom/patch/: inlet.stl,",
+  "  outlet.stl (the axial ends) and periodic_low.stl / periodic_high.stl (the two periodic sides).",
+  "Every other boundary face is wall, split by radius into Hub / Casing / Blade (wall_split, about axis_origin / axis_dir).",
+  "After meshing: the mesh is scaled mm -> m (prep_scale) and written with one marker per patch (su2_prep).",
+  "MARKER_PERIODIC: set periodic_transform to [0, 0, 0, 0, 0, 360 * passages / blades, 0, 0, 0] (centre in metres),",
+  "  unless the backend returns one.",
+  "Resolution: base_cells = level-0 cells along x, wall_level = refinement toward the walls; add a tip-gap region",
+  "  (refinement_regions) for unshrouded rows. Boundary layer: boundary_layer.",
+  "Every key: the MESH and SETTINGS blocks of tools/mesh/generate_mesh.py; mesher-specific ones go in backend_options."
+ ],
+ "settings": {
+  "geometry": "geom/main/passage.stl",
+  "wall_marker": "MARKER_HEATFLUX",
+  "wall_name": "wall",
+  "su2_prep": true,
+  "prep_scale": 0.001,
+  "wall_split": {"split_radial": {"hub": "Hub", "casing": "Casing", "other": "Blade", "tol": 0.5, "dz": 1.0, "band": 3.0}},
+  "axis_origin": [0.0, 0.0, 0.0],
+  "axis_dir": [0.0, 0.0, 1.0],
+  "periodic_transform": [0.0, 0.0, 0.0, 0.0, 0.0, 18.0, 0.0, 0.0, 0.0]
+ },
+ "mesh": {
+  "region": "internal",
+  "base_cells": 32,
+  "wall_level": 3,
+  "edge_refinement": {"sharp_edges": true, "thin_walls": true, "levels": 1},
+  "patches": [
+   {"name": "PeriodicLow", "su2": "MARKER_PERIODIC", "surface": "geom/patch/periodic_low.stl"},
+   {"name": "PeriodicHigh", "su2": "MARKER_PERIODIC", "surface": "geom/patch/periodic_high.stl"},
+   {"name": "Inlet", "su2": "MARKER_INLET", "surface": "geom/patch/inlet.stl"},
+   {"name": "Outlet", "su2": "MARKER_OUTLET", "surface": "geom/patch/outlet.stl"}
+  ]
+ },
+ "backend_options": {}
+}
