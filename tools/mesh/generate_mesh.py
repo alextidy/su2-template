@@ -583,7 +583,7 @@ def main(argv=None) -> int:
     if prep_info.get("check"):
         print(f"su2 prep  : markers {prep_info.get('markers')}  scale {prep_info.get('scale')}  "
               f"boundary check {'OK' if prep_info['check'].get('ok') else prep_info['check']}")
-    if lines:
+    if lines and delivered:
         print("SU2 config lines (also: --markers " + str(delivered.relative_to(PROJECT_ROOT)) + "):")
         for line in lines:
             print("    " + line)
@@ -592,6 +592,9 @@ def main(argv=None) -> int:
     print("=" * 70)
     if not ok:
         print(f"meshing failed: {res.get('error') or 'see the backend log'}; work folder {work}", file=sys.stderr)
+    elif not delivered:
+        print(f"meshed, but not delivered: {prep_info.get('error') or 'a step after meshing failed (see above)'}; "
+              f"work folder {work}", file=sys.stderr)
     return 0 if rec["ok"] else 1
 
 
