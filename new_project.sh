@@ -6,8 +6,8 @@
 #                    [--overlay NAME|DIR ...] [--force]
 #   ./new_project.sh --list-overlays
 #
-# Copies the general template (everything here except classes/, new_project.sh and Python
-# caches) to <destination>, then, for a geometry class, lays classes/<class>/ over it: each
+# Copies the general template (everything here except classes/, new_project.sh, .git and
+# Python caches) to <destination>, then, for a geometry class, lays classes/<class>/ over it: each
 # file there replaces or adds the file at the same path in the project (e.g. the class's
 # sim/template/base_config.cfg replaces the general one). The class's README_CLASS.md is
 # appended to the project's docs/README.md, so the project's README holds the general rules
@@ -95,7 +95,7 @@ fi
 mkdir -p "$DEST"
 
 # 1. the general template
-tar -C "$TEMPLATE" --exclude=./classes --exclude=./new_project.sh --exclude='__pycache__' \
+tar -C "$TEMPLATE" --exclude=./classes --exclude=./new_project.sh --exclude=./.git --exclude='__pycache__' \
     --exclude='*.pyc' -cf - . | tar -C "$DEST" -xf -
 
 # lay a folder over the project: copy its files (minus the control files and the folders
