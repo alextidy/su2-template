@@ -11,7 +11,8 @@
 # file there replaces or adds the file at the same path in the project (e.g. the class's
 # sim/template/base_config.cfg replaces the general one). The class's README_CLASS.md is
 # appended to the project's docs/README.md, so the project's README holds the general rules
-# and the class-specific ones. classes/<class>/REMOVE lists general files (one project path
+# and the class-specific ones; likewise its CLAUDE_CLASS.md is appended to CLAUDE.md (the
+# agent instructions Claude Code reads at the start of every session). classes/<class>/REMOVE lists general files (one project path
 # per line, # comments) that do not apply to the class and are deleted from the project.
 #
 #   general         any simulation; nothing class-specific (the default)
@@ -29,8 +30,9 @@
 #                        {"<class>": {...}}}; the mesh_config parts are merged into the
 #                        project's tools/mesh/mesh_config.json (settings.hooks are appended)
 #   README_OVERLAY.md   appended to docs/README.md
+#   CLAUDE_OVERLAY.md   appended to CLAUDE.md (short agent notes)
 #   REMOVE              project files deleted (as for a class)
-#   classes/<class>/    the same three plus files, applied only with that class
+#   classes/<class>/    the same control files plus files, applied only with that class
 #   anything else       copied into the project at the same path (as for a class)
 # docs/context/TEMPLATE_ORIGIN.txt records the class and each overlay with its version.
 #
@@ -100,10 +102,10 @@ tar -C "$TEMPLATE" --exclude=./classes --exclude=./new_project.sh --exclude=./.g
 
 # lay a folder over the project: copy its files (minus the control files and the folders
 # given as further arguments), delete what its REMOVE lists, append its README
-lay_over() {   # SRC README_NAME [EXCLUDED_DIR ...]
-    local src=$1 readme=$2; shift 2
+lay_over() {   # SRC README_NAME CLAUDE_NAME [EXCLUDED_DIR ...]
+    local src=$1 readme=$2 claude=$3; shift 3
     local ex=() x; for x in "$@"; do ex+=(! -path "./$x/*"); done
-    (cd "$src" && find . -type f ! -name "$readme" ! -name REMOVE ! -name overlay.json \
+    (cd "$src" && find . -type f ! -name "$readme" ! -name "$claude" ! -name REMOVE ! -name overlay.json \
         ! -path './.git/*' ! -path '*/__pycache__/*' ! -name '*.pyc' "${ex[@]}") | while read -r f; do
         mkdir -p "$DEST/$(dirname "$f")"
         cp -p "$src/$f" "$DEST/$f"
@@ -114,16 +116,19 @@ lay_over() {   # SRC README_NAME [EXCLUDED_DIR ...]
     if [ -f "$src/$readme" ]; then
         { echo; echo; cat "$src/$readme"; } >> "$DEST/docs/README.md"
     fi
+    if [ -f "$src/$claude" ]; then
+        cat "$src/$claude" >> "$DEST/CLAUDE.md"
+    fi
 }
 
 # 2. the class
-[ "$CLASS" != general ] && lay_over "$TEMPLATE/classes/$CLASS" README_CLASS.md
+[ "$CLASS" != general ] && lay_over "$TEMPLATE/classes/$CLASS" README_CLASS.md CLAUDE_CLASS.md
 
 # 3. the overlays, in order: files (all classes, then this class), then mesh config parts
 ORIGIN="template: $TEMPLATE; class: $CLASS; created: $(date -Iseconds)"
 for d in "${OV_DIRS[@]}"; do
-    lay_over "$d" README_OVERLAY.md classes
-    [ -d "$d/classes/$CLASS" ] && lay_over "$d/classes/$CLASS" README_OVERLAY.md
+    lay_over "$d" README_OVERLAY.md CLAUDE_OVERLAY.md classes
+    [ -d "$d/classes/$CLASS" ] && lay_over "$d/classes/$CLASS" README_OVERLAY.md CLAUDE_OVERLAY.md
     if git -C "$d" rev-parse --git-dir >/dev/null 2>&1; then
         ver="git $(git -C "$d" describe --always --dirty 2>/dev/null)"
     else
@@ -161,4 +166,5 @@ fi
 # a project records where it came from
 echo "$ORIGIN" > "$DEST/docs/context/TEMPLATE_ORIGIN.txt"
 echo "new_project.sh: created $DEST (class: $CLASS${OVERLAYS:+; overlays: ${OVERLAYS[*]}})"
-echo "  next: read $DEST/docs/README.md, put the geometry in geom/main/, then mesh (tools/mesh/)"
+echo "  next: read $DEST/docs/README.md, fill in the \"This project\" block of $DEST/CLAUDE.md,"
+echo "        put the geometry in geom/main/, then mesh (tools/mesh/)"

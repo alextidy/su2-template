@@ -1,2 +1,5 @@
 __pycache__/
 *.pyc
+
+# personal agent notes (CLAUDE.md is shared)
+CLAUDE.local.md

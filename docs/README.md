@@ -23,6 +23,7 @@ This file sets out the purpose and rules of every directory and file in the temp
 
 ```
 <Project>/
+├── CLAUDE.md                agent instructions (Claude Code reads it every session; §11)
 ├── geom/                    original geometry (not documents, not meshes)
 │   ├── main/                the geometry that is meshed (and derived versions of it)
 │   ├── refinement/          refinement-region bodies
@@ -65,7 +66,7 @@ other purpose.
 ### General rules
 
 1. **Each file has one home.** Use the table in each section to decide where a file goes.
-   Nothing is stored at the project root except these directories.
+   Nothing is stored at the project root except these directories and `CLAUDE.md`.
 2. **Scripts live in `tools/` only.** Every Python and shell script goes in the
    `tools/` subdirectory for its job, whatever it does. That includes small one-off scripts.
    Each script finds the project root from its own location
@@ -596,7 +597,8 @@ the **same paths as in a project**. `new_project.sh`:
    adds a new one);
 3. deletes the general files listed in `classes/<class>/REMOVE` (general files that do not
    apply to the class);
-4. appends `classes/<class>/README_CLASS.md` to the project's `docs/README.md`;
+4. appends `classes/<class>/README_CLASS.md` to the project's `docs/README.md` and
+   `classes/<class>/CLAUDE_CLASS.md` (short agent notes) to its `CLAUDE.md`;
 5. lays each overlay over it (below);
 6. records the origin (class, overlays and their versions) in `docs/context/TEMPLATE_ORIGIN.txt`.
 
@@ -609,8 +611,9 @@ the **same paths as in a project**. `new_project.sh`:
 To make a new class, create `classes/<name>/` with the files that differ (typically
 `sim/template/base_config.cfg`, `tools/mesh/mesh_config.json`, `tools/postprocess/*.py`, and
 any geometry chain in `tools/geom/`), a `README_CLASS.md` that states what is specific to the
-class (conventions, marker names, units, workflow, pitfalls) and, if needed, a
-`REMOVE` list. Test it by creating a project with `new_project.sh` and running the chain end
+class (conventions, marker names, units, workflow, pitfalls), a `CLAUDE_CLASS.md` with the few
+lines an agent must always have in mind (a summary of the README, not new rules) and, if
+needed, a `REMOVE` list. Test it by creating a project with `new_project.sh` and running the chain end
 to end. Improvements to general tools are made at the template root, not in a class.
 
 ### Overlays
@@ -632,6 +635,7 @@ same paths as in a project (as a class does) and these control files:
 |---|---|
 | `overlay.json` | `description`, `kind` (`mesher`, `geometry`, `tools`), `classes` (only with these classes), `requires` (other overlays that must be given too), `mesh_config` / `class_mesh_config` (`{"<class>": ...}`): parts merged into the project's `tools/mesh/mesh_config.json` (e.g. `"settings": {"backend": "<name>"}` makes the overlay's backend the default; `settings.hooks` are appended) |
 | `README_OVERLAY.md` | appended to the project's `docs/README.md` |
+| `CLAUDE_OVERLAY.md` | appended to the project's `CLAUDE.md`: the overlay's must-know lines for agents (interpreter, pitfalls) |
 | `REMOVE` | project files deleted |
 | `classes/<class>/` | the same, applied only with that class |
 
@@ -645,8 +649,13 @@ the other selected with `generate_mesh.py --backend <name>`.
 
 ## 11. Working on a project as an agent
 
-The template is designed to be extended by LLM agents (e.g. Claude Code). Rules and extension
-points:
+The template is designed to be extended by LLM agents (e.g. Claude Code). `CLAUDE.md` at the
+project root is what Claude Code loads at the start of every session: a short summary of these
+rules, the commands, and a *This project* block (goal, geometry units, mesher, SU2 build,
+machine limits) to fill in at the first session. It is assembled from the template's file plus
+the class's `CLAUDE_CLASS.md` and each overlay's `CLAUDE_OVERLAY.md`. Keep it short (it costs
+context in every session) and in step with this README: details stay here, `CLAUDE.md` points
+to them. Personal, uncommitted notes go in `CLAUDE.local.md`. Rules and extension points:
 
 - **Where to put things.** A case-specific script goes in the `tools/` subdirectory for its
   job (§4), with a docstring header, finding the project root from its own path. Mesh
