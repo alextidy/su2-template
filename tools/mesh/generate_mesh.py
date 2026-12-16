@@ -20,6 +20,9 @@ HOW IT WORKS
     environment variable SU2T_MESH_BACKEND. A value without "/" that does not end in .py names
     a file in tools/mesh/backends/; other values are paths (relative to the project root, ~
     allowed). Backends shipped with the template:
+        gmsh           unstructured tetrahedral meshes with Gmsh (pip install gmsh; the
+                       SU2 venv has it): CAD or STL geometry, box or internal domains,
+                       periodic faces, size fields (tools/mesh/backends/gmsh.py)
         import_cgns    takes a CGNS mesh made elsewhere (any mesher) and delivers it with named
                        markers (tools/mesh/backends/import_cgns.py)
     tools/mesh/backends/README.md describes the interface for writing another one.

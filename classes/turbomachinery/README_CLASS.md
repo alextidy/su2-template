@@ -61,7 +61,8 @@ tools/run/sweep.sh <row>_sl --var P=100000,104000,108000,112000 --chain --stop-o
 - **Marker names.** Inlet, Outlet, PeriodicLow, PeriodicHigh, Hub, Casing, Blade. For a stage,
   mesh each row with `--set marker_suffix='"_R"'` (rotor) / `'"_S"'` (stator) so every name
   is unique across zones (Inlet_R, ..., Blade_S), as `stage_config.cfg` expects.
-- **Wall split.** The mesher gives one wall patch; `split_radial` splits it into Hub
+- **Wall split.** The wall (every face no patch claims, in one or several mesher patches) is
+  split together by `split_radial` into Hub
   (r near the hub radius at that z), Casing (near the casing radius) and Blade (the rest),
   with `tol` / `dz` / `band` in mesh units before scaling. Check the face counts printed by
   the generator: a few Hub/Casing faces counted as Blade near the fillets do no harm; whole
@@ -70,6 +71,11 @@ tools/run/sweep.sh <row>_sl --var P=100000,104000,108000,112000 --chain --stop-o
   about z through the origin (`periodic_transform`); `generate_mesh.py --markers` prints it.
   Low → High must be the rotation direction SU2 expects; if SU2 reports unmatched periodic
   points, swap the two names or the sign of the angle.
+- **With the gmsh backend.** Give the passage as CAD (`--set geometry='"geom/main/passage.step"'`):
+  the two periodic sides are then meshed node for node (`periodic_transform` also drives
+  the meshing). From an STL the sides are rebuilt in pieces that need not match, and the
+  periodic mesh is refused. Gmsh makes tetrahedra without prism layers: resolve the walls
+  with `wall_level` (or use a wall-function setup).
 - **Mesh checks.** Check the boundary check of `su2_mesh_prep`, the marker face counts and
   the periodic sides (equal face counts on PeriodicLow and PeriodicHigh).
 - **Inlet profile.** A measured radial inlet profile replaces the uniform total conditions:

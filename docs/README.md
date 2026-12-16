@@ -32,7 +32,7 @@ This file sets out the purpose and rules of every directory and file in the temp
 │   ├── run/run.sh           creates, runs and monitors one SU2 case (root of all orchestration)
 │   ├── run/sweep.sh         series of runs (parameter sweeps, polars, speedlines), built on run.sh
 │   ├── mesh/generate_mesh.py       meshes into mesh/ through a mesher backend (settings: tools/mesh/*.json)
-│   ├── mesh/backends/       mesher backends (import_cgns; others from overlays or outside)
+│   ├── mesh/backends/       mesher backends (gmsh, import_cgns; others from overlays or outside)
 │   ├── mesh/hooks/          optional steps before / after the backend (from overlays)
 │   ├── mesh/su2_mesh_prep.py       named SU2 markers, unit scaling, boundary check
 │   ├── geom/import_geometry.py    brings geometry in through a source, with a provenance record
@@ -166,7 +166,7 @@ Python environments (machine-specific; adjust in each script's header):
 
 | Job | Python |
 |---|---|
-| Meshing | a Python that can import the mesher your backend drives (`import_cgns`: the SU2 venv). The SU2 preparation step runs in `prep_python` (below), so the meshing Python needs no h5py. |
+| Meshing | a Python that can import the mesher your backend drives (`gmsh`, `import_cgns`: the SU2 venv, with `pip install gmsh` for gmsh). The SU2 preparation step runs in `prep_python` (below), so the meshing Python needs no h5py. |
 | SU2 preparation, geometry tools, post-processing with VTK | `~/dev/SU2/.venv/bin/python` (numpy, scipy, h5py, trimesh, shapely, vtk, matplotlib); also `generate_mesh.py --markers`. |
 | Plots and diagnostics | any Python with numpy + matplotlib, e.g. the SU2 venv. `resids.py --status` / `--monitor` need numpy only. |
 | Report template | any Python 3.9+ (standard library only) |
@@ -286,7 +286,10 @@ record into `mesh/`. Run it with a Python that can import the backend's mesher (
 
 - **Backends.** The backend is `--backend NAME|PATH`, `"backend"` in the config's
   `settings`, or `$SU2T_MESH_BACKEND`. A bare name is a file in `tools/mesh/backends/`; the
-  template ships `import_cgns` (delivers a CGNS mesh made elsewhere, by any mesher). Drivers
+  template ships `gmsh` (unstructured tetrahedra with Gmsh: CAD or STL geometry, box or
+  internal domains, periodic faces, size fields from the wall level, edges and refinement
+  regions; no prism layers; see its docstring) and `import_cgns` (delivers a CGNS mesh made
+  elsewhere, by any mesher). Drivers
   for other meshers come with an overlay (§10) or live outside the project:
   `tools/mesh/backends/README.md` gives the interface (`NAME`, `version()`, `build(job)`).
 - **Hooks.** `settings.hooks` lists optional steps run before and after the backend (e.g.
@@ -567,7 +570,7 @@ cd ~/dev/<area>/<Project>
 # 1. geometry and data
 python3 tools/geom/import_geometry.py cad <cad file> ; cp <exp data> docs/experiment/
 # 2. mesh (settings in tools/mesh/mesh_config.json)
-export SU2T_MESH_BACKEND=<backend: a name in tools/mesh/backends/ or a path>
+export SU2T_MESH_BACKEND=<backend: gmsh, import_cgns, another name in tools/mesh/backends/ or a path>
 <mesher python> tools/mesh/generate_mesh.py --dry-run
 <mesher python> tools/mesh/generate_mesh.py
 M=mesh/<mesh>.cgns

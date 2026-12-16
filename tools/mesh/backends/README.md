@@ -7,6 +7,7 @@ Python file. Shipped here:
 
 | Backend | What it does |
 |---|---|
+| `gmsh.py` | Unstructured tetrahedral meshes with Gmsh (Python API, `pip install gmsh`): CAD (OpenCASCADE, booleans, half models) or STL geometry, external or internal domains, translational and rotational periodicity, wall / edge / region size fields. No prism layers. Its docstring maps every MESH key. |
 | `import_cgns.py` | Takes a single-zone CGNS mesh made elsewhere and delivers it with named markers. Needs h5py + numpy. |
 
 To use another mesher, write a backend for it. It can live here, or anywhere outside the

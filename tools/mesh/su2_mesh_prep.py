@@ -276,19 +276,28 @@ class CgnsMesh:
         if unknown:
             raise KeyError(f"patch map names patches not in the mesh: {sorted(unknown)}")
         out: dict[str, list[tuple[int, np.ndarray]]] = {}
+        # patches sharing one split rule are split together: the radial envelope must see
+        # every wall (a mesher may write hub, casing and blades as separate patches)
+        split_groups: dict[str, tuple[dict, list[str]]] = {}
         for name, secs in self.patches.items():
             target = patch_map.get(name, name)
-            rule = None
             if isinstance(target, dict):
                 rule = target.get("split_radial", target.get("split_walls"))
                 if rule is None:
                     raise KeyError(f"patch {name}: unknown rule {list(target)} (split_radial)")
-            if rule is not None:
-                for tag, parts in self.split_walls(name, **dict(rule)).items():
-                    out.setdefault(tag, []).extend(g for p in parts for g in p.groups)
-                    print(f"  {name} -> {tag}: {sum(len(p.vtk) for p in parts)} faces")
+                key = json.dumps(rule, sort_keys=True)
+                split_groups.setdefault(key, (dict(rule), []))[1].append(name)
             else:
                 out.setdefault(target, []).extend(g for sec in secs for g in sec.groups)
+        for rule, names in split_groups.values():
+            if len(names) > 1:
+                merged = "+".join(names)
+                self.patches[merged] = [s for n in names for s in self.patches[n]]
+            else:
+                merged = names[0]
+            for tag, parts in self.split_walls(merged, **rule).items():
+                out.setdefault(tag, []).extend(g for p in parts for g in p.groups)
+                print(f"  {merged} -> {tag}: {sum(len(p.vtk) for p in parts)} faces")
         return out
 
     def write_cgns(self, src: str | Path, dst: str | Path, patch_map: dict | None = None,
@@ -399,7 +408,10 @@ def check_boundary(mesh: "CgnsMesh") -> dict:
     for k in (3, 4):
         cell_faces = [g[:, list(f)] for s in mesh.volume for t, g in s.groups
                       for f in _CELL_FACES[t][0 if k == 3 else 1]]
-        u, c = np.unique(np.sort(np.vstack(cell_faces), axis=1), axis=0, return_counts=True)
+        if cell_faces:          # a mesh may have no faces of this kind (e.g. tets only: no quads)
+            u, c = np.unique(np.sort(np.vstack(cell_faces), axis=1), axis=0, return_counts=True)
+        else:
+            u, c = np.empty((0, k), np.int64), np.empty(0, np.int64)
         boundary = u[c == 1]
         patch = [np.sort(g, axis=1) for secs in mesh.patches.values() for s in secs
                  for _, g in s.groups if g.shape[1] == k]
