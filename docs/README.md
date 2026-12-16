@@ -32,9 +32,12 @@ This file sets out the purpose and rules of every directory and file in the temp
 │   ├── run/run.sh           creates, runs and monitors one SU2 case (root of all orchestration)
 │   ├── run/sweep.sh         series of runs (parameter sweeps, polars, speedlines), built on run.sh
 │   ├── mesh/generate_mesh.py       meshes into mesh/ through a mesher backend (settings: tools/mesh/*.json)
-│   ├── mesh/backends/       mesher backends (import_cgns; others plug in from outside)
+│   ├── mesh/backends/       mesher backends (import_cgns; others from overlays or outside)
+│   ├── mesh/hooks/          optional steps before / after the backend (from overlays)
 │   ├── mesh/su2_mesh_prep.py       named SU2 markers, unit scaling, boundary check
-│   ├── geom/                geometry scripts (repair, convert, cut, transform)
+│   ├── geom/import_geometry.py    brings geometry in through a source, with a provenance record
+│   ├── geom/sources/        geometry sources (cad; others from overlays)
+│   ├── geom/                other geometry scripts (repair, convert, cut, transform)
 │   ├── diagnostics/resids.py       convergence plots, run status and the run monitor
 │   ├── out/report_template.py      report skeleton (LaTeX + Word) filled from the runs
 │   └── postprocess/         post-processing scripts (class scripts, or empty)
@@ -284,8 +287,11 @@ record into `mesh/`. Run it with a Python that can import the backend's mesher (
 - **Backends.** The backend is `--backend NAME|PATH`, `"backend"` in the config's
   `settings`, or `$SU2T_MESH_BACKEND`. A bare name is a file in `tools/mesh/backends/`; the
   template ships `import_cgns` (delivers a CGNS mesh made elsewhere, by any mesher). Drivers
-  for other meshers can also live outside the project:
+  for other meshers come with an overlay (§10) or live outside the project:
   `tools/mesh/backends/README.md` gives the interface (`NAME`, `version()`, `build(job)`).
+- **Hooks.** `settings.hooks` lists optional steps run before and after the backend (e.g.
+  mapping a mesh made in transformed coordinates back to physical space);
+  `tools/mesh/hooks/README.md` gives the interface.
 - **Settings.** Three blocks: `SETTINGS` (backend, geometry, work folder, output format, SU2
   delivery), `MESH` (the mesh wanted: region, domain, periodic axes, base cells, wall
   refinement level, edge refinement, refinement regions, boundary layer, patches) and
@@ -332,9 +338,21 @@ record into `mesh/`. Run it with a Python that can import the backend's mesher (
 `--list` (patches, face counts, extent) and `--check` (boundary coverage). This step exists
 because SU2 makes one marker per CGNS `Elements_t` section and ignores ZoneBC.
 
-### 4.4 `tools/geom/` — geometry scripts
+### 4.4 `tools/geom/` — geometry import and scripts
 
-Empty in the general template. Scripts that repair, convert, cut or transform geometry, or
+`import_geometry.py SOURCE ...` brings geometry in through a **source** (one Python file per
+kind of origin, in `tools/geom/sources/`) and writes `docs/geom/import_<name>.json` with every
+file's origin, destination and sha256. The template ships `cad`:
+
+```bash
+python3 tools/geom/import_geometry.py cad ~/cad/body.step                        # copied as is
+python3 tools/geom/import_geometry.py cad ~/cad/body.step --stl --mesh-size 2    # gmsh -> STL, CAD in geom/main/cad/
+python3 tools/geom/import_geometry.py cad ~/cad/inlet.stl --role patch
+python3 tools/geom/import_geometry.py --list                                     # the sources of this project
+```
+
+Overlays (§10) add other sources, e.g. for the output of a geometry generator;
+`tools/geom/sources/README.md` gives the interface. Other scripts that repair, convert, cut or transform geometry, or
 generate refinement and patch bodies, go here. Their outputs go in `geom/main/`,
 `geom/refinement/` or `geom/patch/` under names that say what was done, and their logs in
 `docs/geom/`.
@@ -547,7 +565,7 @@ In a project, `docs/README.md` starts with sections that describe the work, kept
 ~/dev/CFDTools/SU2/ProjectTemplate/new_project.sh ~/dev/<area>/<Project> --class <class>
 cd ~/dev/<area>/<Project>
 # 1. geometry and data
-cp <cad> geom/main/ ; cp <exp data> docs/experiment/
+python3 tools/geom/import_geometry.py cad <cad file> ; cp <exp data> docs/experiment/
 # 2. mesh (settings in tools/mesh/mesh_config.json)
 export SU2T_MESH_BACKEND=<backend: a name in tools/mesh/backends/ or a path>
 <mesher python> tools/mesh/generate_mesh.py --dry-run
@@ -576,7 +594,8 @@ the **same paths as in a project**. `new_project.sh`:
 3. deletes the general files listed in `classes/<class>/REMOVE` (general files that do not
    apply to the class);
 4. appends `classes/<class>/README_CLASS.md` to the project's `docs/README.md`;
-5. records the origin in `docs/context/TEMPLATE_ORIGIN.txt`.
+5. lays each overlay over it (below);
+6. records the origin (class, overlays and their versions) in `docs/context/TEMPLATE_ORIGIN.txt`.
 
 | Class | For | Adds |
 |---|---|---|
@@ -590,6 +609,34 @@ any geometry chain in `tools/geom/`), a `README_CLASS.md` that states what is sp
 class (conventions, marker names, units, workflow, pitfalls) and, if needed, a
 `REMOVE` list. Test it by creating a project with `new_project.sh` and running the chain end
 to end. Improvements to general tools are made at the template root, not in a class.
+
+### Overlays
+
+An overlay adds tools that are not part of the template: a mesher backend, a geometry
+source, geometry tools, mesh hooks, their documentation. Overlays are kept outside the
+template, each in its own folder, and are combined freely:
+
+```bash
+./new_project.sh ~/dev/<area>/<Project> --class <class> --overlay <mesher> --overlay <geometry source>
+./new_project.sh --list-overlays
+```
+
+A name is looked up in the folders of `$SU2T_OVERLAYS` (colon-separated; default: `overlays/`
+next to the template); a folder path is used as it is. An overlay folder holds files at the
+same paths as in a project (as a class does) and these control files:
+
+| File | Use |
+|---|---|
+| `overlay.json` | `description`, `kind` (`mesher`, `geometry`, `tools`), `classes` (only with these classes), `requires` (other overlays that must be given too), `mesh_config` / `class_mesh_config` (`{"<class>": ...}`): parts merged into the project's `tools/mesh/mesh_config.json` (e.g. `"settings": {"backend": "<name>"}` makes the overlay's backend the default; `settings.hooks` are appended) |
+| `README_OVERLAY.md` | appended to the project's `docs/README.md` |
+| `REMOVE` | project files deleted |
+| `classes/<class>/` | the same, applied only with that class |
+
+Overlays are applied in the order given, after the class: files first (all overlays), then
+the mesh config parts, so a later overlay's settings win (`new_project.sh` prints every
+setting it replaces). A mesher overlay usually ships `tools/mesh/backends/<name>.py` and sets
+the default backend; two mesher overlays can be combined, the last one being the default and
+the other selected with `generate_mesh.py --backend <name>`.
 
 ---
 

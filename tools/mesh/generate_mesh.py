@@ -23,6 +23,8 @@ HOW IT WORKS
         import_cgns    takes a CGNS mesh made elsewhere (any mesher) and delivers it with named
                        markers (tools/mesh/backends/import_cgns.py)
     tools/mesh/backends/README.md describes the interface for writing another one.
+    Optional hooks (SETTINGS["hooks"], tools/mesh/hooks/README.md) run before and after the
+    backend, e.g. to map a mesh made in transformed coordinates back to physical space.
 
 SETTINGS
     Three blocks, each overridden key by key by the mesh config JSON ("settings", "mesh",
@@ -83,6 +85,7 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 BACKEND_DIR = PROJECT_ROOT / "tools" / "mesh" / "backends"
+HOOK_DIR = PROJECT_ROOT / "tools" / "mesh" / "hooks"
 BACKEND_ENV = "SU2T_MESH_BACKEND"
 
 # ======================================================================================
@@ -129,6 +132,13 @@ SETTINGS = {
     # [cx, cy, cz, rx, ry, rz (deg), tx, ty, tz], centre in SU2 units (after prep_scale). None =
     # the backend's, if it returns one (its centre in mesh units, scaled by prep_scale here).
     "periodic_transform": None,
+    # ---- hooks: Python files that adapt the mesh step to a geometry workflow, e.g. meshing a
+    # transformed geometry and mapping the mesh back before su2_prep. A name without "/" that
+    # does not end in .py names tools/mesh/hooks/<name>.py. Each hook may define
+    # before_mesh(job) and after_mesh(job, result) (tools/mesh/hooks/README.md); its options
+    # are hook_options[<its NAME>].
+    "hooks": [],
+    "hook_options": {},
 }
 
 # ======================================================================================
@@ -230,6 +240,20 @@ def load_backend(spec: str | None):
     for attr in ("NAME", "version", "build"):
         if not hasattr(mod, attr):
             sys.exit(f"mesher backend {path} has no {attr} (tools/mesh/backends/README.md)")
+    mod.__file__ = str(path)
+    return mod
+
+
+def load_hook(spec: str):
+    path = HOOK_DIR / f"{spec}.py" if "/" not in spec and not spec.endswith(".py") else Path(proj_path(spec))
+    if not path.is_file():
+        sys.exit(f"mesh hook {path} not found")
+    mod_spec = importlib.util.spec_from_file_location(f"mesh_hook_{path.stem}", path)
+    mod = importlib.util.module_from_spec(mod_spec)
+    mod_spec.loader.exec_module(mod)
+    if not (hasattr(mod, "before_mesh") or hasattr(mod, "after_mesh")):
+        sys.exit(f"mesh hook {path} defines neither before_mesh nor after_mesh (tools/mesh/hooks/README.md)")
+    mod.NAME = getattr(mod, "NAME", path.stem)
     mod.__file__ = str(path)
     return mod
 
@@ -389,6 +413,7 @@ def main(argv=None) -> int:
               else f"{backend.NAME}: no option list (see {backend.__file__})")
         return 0
 
+    hooks = [load_hook(h) for h in settings.get("hooks") or []]
     needs_geom = getattr(backend, "NEEDS_GEOMETRY", True)
     geom = find_geometry(settings["geometry"]) if needs_geom or settings["geometry"] else None
     stem_src = geom.stem if geom else str(options.get("name_stem") or "mesh")
@@ -409,7 +434,15 @@ def main(argv=None) -> int:
     log(f"mesh name {name}; work folder {work}")
     job = {"geometry": geom, "mesh": resolve_paths(mesh), "options": options, "work_dir": work,
            "name": name, "output_format": fmt, "dry_run": a.dry_run, "project_root": PROJECT_ROOT,
-           "settings": dict(settings), "log": log}
+           "settings": dict(settings), "log": log,
+           "run_python": lambda args: run_post_step(settings["prep_python"], args)}
+    hook_info = {}
+    for h in hooks:
+        job["hook_options"] = (settings.get("hook_options") or {}).get(h.NAME, {})
+        if hasattr(h, "before_mesh"):
+            hook_info[h.NAME] = {"before_mesh": h.before_mesh(job) or {}}
+            log(f"hook {h.NAME}: before_mesh done")
+    job.pop("hook_options", None)
     t0 = time.time()
     res = backend.build(job) or {}
     wall = time.time() - t0
@@ -418,13 +451,27 @@ def main(argv=None) -> int:
         log("dry run: description accepted; not meshing")
         print(json.dumps({"name": name, "backend": backend.NAME, "geometry": str(geom), "output": str(out_mesh),
                           "mesh": {k: v for k, v in mesh.items() if v not in (None, [])},
-                          "backend_options": options, "plan": jsonable(res.get("plan"))},
+                          "backend_options": options, "hooks": jsonable(hook_info),
+                          "plan": jsonable(res.get("plan"))},
                          indent=1, default=str))
         return 0
 
     ok = bool(res.get("ok"))
-    product = res.get("product")
     log(f"backend returned {ok} after {wall:.0f} s")
+    for h in hooks:
+        if ok and res.get("product") and Path(res["product"]).exists() and hasattr(h, "after_mesh"):
+            job["hook_options"] = (settings.get("hook_options") or {}).get(h.NAME, {})
+            try:
+                out = h.after_mesh(job, res) or {}
+            except (RuntimeError, OSError, KeyError, ValueError) as e:
+                log(f"hook {h.NAME}: after_mesh failed: {e}")
+                ok, out = False, {"error": repr(e)}
+            for k in ("product", "periodic_transform", "axis_origin", "axis_dir"):
+                if out.get(k) is not None:
+                    res[k] = out[k]
+            hook_info.setdefault(h.NAME, {})["after_mesh"] = out
+            log(f"hook {h.NAME}: after_mesh done")
+    product = res.get("product")
 
     patches = mesh.get("patches") or []
     sfx = settings.get("marker_suffix") or ""
@@ -505,6 +552,7 @@ def main(argv=None) -> int:
         "raw_mesh": product, "delivered": str(delivered) if delivered else None,
         "settings": settings, "mesh": {k: v for k, v in mesh.items() if v not in (None, [])},
         "backend_options": options,
+        "hooks": {h.NAME: {"file": h.__file__, **hook_info.get(h.NAME, {})} for h in hooks},
         "stats": res.get("stats") or {}, "quality": res.get("quality") or {},
         "patch_face_counts": res.get("patch_face_counts"), "checks": res.get("checks") or {},
         "backend_report": res.get("details") or {},
