@@ -9,16 +9,15 @@ What goes in
   - Title page fields (title, author, affiliation, date).
   - Introduction: placeholders for aim, background and the benchmark/experiment used.
   - Setup, in two parts, filled automatically where the project holds the information:
-      Computational setup (hardware and software): host, OS, CPU, cores, memory (from the
+      Computational setup (hardware and software): OS, CPU, cores, memory (from the
         header run.sh writes into each sim/<run>/su2.log; the report machine otherwise), SU2
-        version (SU2's banner in su2.log), SU2 build (run.sh --build name and note, from
-        su2.log), MPI, ranks x threads, mesher and version (mesh/*.json
-        records), Python.
+        version (SU2's banner in su2.log), MPI (when known), ranks x threads, mesher and
+        version (mesh/*.json records), Python. Host names, kernels, executable paths and build
+        names are left out on purpose (report rules, docs/README.md §4.7).
       Physical setup: geometry; domain and boundary conditions (table of every MARKER_* of
         the reference run); physical models (solver, turbulence, fluid, reference conditions,
         rotation...); mesh (records of the meshes the runs use); numerical methods; and the
-        cases table: one row per sim/<run>, fixed columns (with the SU2 build of each run)
-        plus every config option whose
+        cases table: one row per sim/<run>, fixed columns plus every config option whose
         value differs between runs (so it fits any kind of simulation).
     The reference run is the first run folder (alphabetical); without runs, the base config.
   - Results: one figure per PNG/PDF in out/figures/ (or --figures), with the file name as a
@@ -43,7 +42,12 @@ PHYSICS_TABLE, MESH_TABLE, NUMERICS_TABLE, RUN_TABLE); "FIGURES" (every figure i
 {"figure": "path from the project root", "caption": "...", "width": 0.9 (of the text width)};
 {"table": {"caption": "...", "header": [...], "rows": [[...], ...]}}; or
 {"bullets": ["...", ...]}.
-Optional further keys: "reference_run": "<run>" (the run whose config fills the physics,
+Optional further keys: "labels": {"<run or mesh name>": "display name"} (internal folder and
+mesh names are working labels, not report text: every automatic-table cell equal to a key, or to
+a key's file stem, is replaced); "omit_rows": ["Host", ...] (rows of the automatic tables to leave out,
+by their first cell); "table_captions": {"HW_TABLE": "...", ...} (replace a table's caption);
+"mesher": "name and version" (for mesh records without a mesher block);
+"reference_run": "<run>" (the run whose config fills the physics,
 numerics and boundary-condition tables; default the first run), and "run_info":
 {"<run>": {"np": "10", "threads": "1", "su2_bin": "...", "mpi": "...", "su2_build": "...",
 "su2_build_note": "..."}} for runs whose logs do not record their parallel layout, executable
@@ -198,7 +202,7 @@ def collect_runs(sim: Path) -> tuple[list[str], list[tuple[str, list[str]]]]:
             if len({c.get(k, "--") for c in cfgs.values()}) > 1:
                 varying.append(k)
     varying = varying[:MAX_VARYING]
-    header = [h for h, _ in RUN_TABLE] + ["Ranks x threads", "SU2 build"] + varying
+    header = [h for h, _ in RUN_TABLE] + ["Ranks x threads"] + varying
     rows = []
     for d in dirs:
         c = cfgs[d.name]
@@ -210,7 +214,6 @@ def collect_runs(sim: Path) -> tuple[list[str], list[tuple[str, list[str]]]]:
             vals.append(v)
         info = log_info(d)
         vals.append(f"{info.get('np', '?')} x {info.get('threads', '?')}" if info else "--")
-        vals.append(info.get("su2_build") or "--")
         vals += [c.get(k, "--") for k in varying]
         rows.append((d.name, vals))
     return header, rows
@@ -308,32 +311,30 @@ def build_tables(sim: Path) -> dict:
     # ---- computational setup
     infos = {d.name: log_info(d) for d in dirs}
     ref = next((i for i in infos.values() if "host" in i), None)
-    src = "from the su2.log headers written by tools/run/run.sh"
+    src = ""
     if ref is None:
-        ref, src = this_machine(), "of the machine the report was built on; the runs' su2.log have no run.sh header"
-    hw = [["Host", ref.get("host", "--")], ["Operating system", ref.get("os", "--")],
-          ["Kernel", ref.get("kernel", "--")], ["CPU", ref.get("cpu", "--")],
+        ref, src = this_machine(), " (of the machine the report was built on)"
+    # Report rule (docs/README.md §4.7): no host names, kernels, executable paths or build names.
+    hw = [["Operating system", ref.get("os", "--")], ["CPU", ref.get("cpu", "--")],
           ["Logical cores", ref.get("cores", "--")], ["Memory [GB]", ref.get("memory_gb", "--")]]
     hosts = {i.get("host") for i in infos.values() if i.get("host")}
     if len(hosts) > 1:
-        hw.append(["Note", f"runs made on {len(hosts)} hosts: {', '.join(sorted(hosts))}"])
-    tables["HW_TABLE"] = (f"Hardware ({src}).", ["Item", "Value"], hw)
+        hw.append(["Note", f"runs made on {len(hosts)} machines"])
+    tables["HW_TABLE"] = (f"Hardware{src}.", ["Item", "Value"], hw)
 
     su2v = sorted({f"{i['su2_version']} \"{i.get('su2_name', '')}\"" for i in infos.values() if i.get("su2_version")})
     layouts = sorted({f"{i.get('np')} MPI rank(s) x {i.get('threads')} thread(s)" for i in infos.values() if i.get("np")})
     mpis = sorted({i["mpi"] for i in infos.values() if i.get("mpi") and not i["mpi"].startswith("none")})
-    builds = sorted({i["su2_build"] + (f" ({i['su2_build_note']})" if i.get("su2_build_note") else "")
-                     for i in infos.values() if i.get("su2_build")})
     recs = mesh_records(sim)
     cmv = sorted({(r.get("mesher") or {}).get("version") for r in recs if (r.get("mesher") or {}).get("version")})
+    if not cmv and CONTENT.get("mesher"):  # records without a mesher block
+        cmv = [CONTENT["mesher"]]
     sw = [["Flow solver", "SU2 " + (", ".join(su2v) if su2v else "[version]")],
-          ["SU2 executable", ", ".join(sorted({i["su2_bin"] for i in infos.values() if i.get("su2_bin")})) or "--"],
-          ["SU2 build", "; ".join(builds) or "--"],
-          ["MPI", ", ".join(mpis) or "--"],
+          *([["MPI", ", ".join(mpis)]] if mpis else []),
           ["Parallel layout", "; ".join(layouts) or "--"],
           ["Mesh generator", ", ".join(cmv) if cmv else "[mesher and version]"],
           ["Operating system", ref.get("os", "--")],
-          ["Post-processing", f"Python {this_machine()['python']}, project scripts in tools/"]]
+          ["Post-processing", f"Python {this_machine()['python']}"]]
     tables["SW_TABLE"] = ("Software.", ["Item", "Value"], sw)
 
     # ---- physical setup (reference run: the first run; else the base config)
@@ -343,7 +344,8 @@ def build_tables(sim: Path) -> dict:
     else:
         base = PROJECT_ROOT / "sim" / "template" / "base_config.cfg"
         ref_name, refc = "sim/template/base_config.cfg", read_cfg(base) if base.is_file() else {}
-    note = f" Values of {ref_name}; the cases table lists what changes between runs."
+    note = (" Values of the reference run; the cases table lists what changes between runs."
+            if len(dirs) > 1 else "")
 
     def kv_rows(spec):
         return [[label, v] for label, keys in spec if (v := cfg_value(refc, keys)) is not None]
@@ -365,6 +367,9 @@ def build_tables(sim: Path) -> dict:
             except ValueError:
                 if t.upper() == "NONE":
                     continue
+                if t.upper().endswith("WALL_FUNCTION") and cur is not None:  # MARKER_WALL_FUNCTIONS pairs
+                    cur[1].append(t)
+                    continue
                 cur = [t, []]
                 groups.append(cur)
         for name, vals in groups:
@@ -374,18 +379,31 @@ def build_tables(sim: Path) -> dict:
     mrows = []
     for r in recs:
         st = r.get("stats") if isinstance(r.get("stats"), dict) else {}
+        if not st and isinstance(r.get("final_mesh"), dict):  # records that keep the counts under "final_mesh"
+            st = r["final_mesh"]
         q = r.get("quality") if isinstance(r.get("quality"), dict) else {}
         mrows.append([r.get("name", "?"), str(st.get("cells") if st.get("cells") is not None else "--"),
                       str(st.get("points") if st.get("points") is not None else "--"),
                       str(q.get("sj_min") if q.get("sj_min") is not None else "--"),
                       str(q.get("sj_neg_cells") if q.get("sj_neg_cells") is not None else "--"),
                       ", ".join(r.get("su2_markers") or []) or "--"])
-    tables["MESH_TABLE"] = ("Meshes (records in mesh/*.json).",
+    tables["MESH_TABLE"] = ("Meshes.",
                             ["Mesh", "Cells", "Points", "Min. scaled Jacobian", "Neg. cells", "Markers"],
                             mrows or [["[mesh]", "--", "--", "--", "--", "--"]])
     header, rows = collect_runs(sim)
-    tables["RUN_TABLE"] = ("Simulations (from sim/*/config.cfg).", ["Run"] + header,
+    tables["RUN_TABLE"] = ("Simulations.", ["Run"] + header,
                            [[n, *v] for n, v in rows] or [["[run name]"] + ["--"] * len(header)])
+    # content overrides: display names for internal run/mesh names, rows to drop (by their
+    # first cell), captions
+    labels = CONTENT.get("labels") or {}
+    omit = set(CONTENT.get("omit_rows") or [])
+    caps = CONTENT.get("table_captions") or {}
+
+    def lab(v):
+        v = str(v)
+        return labels.get(v) or labels.get(Path(v).stem) or v
+    for k, (cap, head, rws) in list(tables.items()):
+        tables[k] = (caps.get(k, cap), head, [[lab(x) for x in r] for r in rws if r[0] not in omit])
     return tables
 
 

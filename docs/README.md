@@ -452,18 +452,41 @@ with the sections **Introduction** (background, objectives, validation data), **
 The Setup section is filled from the runs, the run logs and the mesh records:
 
 - **2.1 Computational setup (hardware and software)**
-  - *Hardware*: host, OS (and WSL), kernel, CPU, logical cores, memory, from the `run.sh`
-    header in the runs' `su2.log` (else from this machine).
-  - *Software*: SU2 version and release name, executable, SU2 build (`run.sh --build` name
-    and note), MPI implementation, parallel layout
-    (ranks × threads), mesher and version (mesh records), OS, Python.
+  - *Hardware*: OS (and WSL), CPU, logical cores, memory, from the `run.sh` header in the
+    runs' `su2.log` (else from this machine).
+  - *Software*: SU2 version and release name, MPI implementation (only when known), parallel
+    layout (ranks × threads), mesher and version (mesh records), OS, Python.
 - **2.2 Physical setup**: Geometry; Computational domain and boundary conditions (every
   `MARKER_*` of the configs with its values); Physical models (solver, turbulence model, fluid,
   free stream, reference values, rotating frame); Mesh (the records of the meshes the runs
   use: cells, quality, markers); Numerical methods (schemes, gradients, CFL, linear solver,
   convergence criterion); Cases (one row per run: solver, turbulence model, mesh,
-  iterations, ranks × threads, SU2 build and up to six config options whose values differ
-  between runs).
+  iterations, ranks × threads and up to six config options whose values differ between
+  runs).
+
+**Report rules** (the script follows them; keep to them in the writing too). A report is
+read by people outside the project, so it describes the case, not the working files:
+
+- **No machine or install details**: no host names, kernel versions, executable paths or
+  build names. The OS, CPU, core count, memory and the software *versions* are enough.
+- **No internal names**: run folder and mesh names (`sim/<run>`, `mesh/<name>`) are working
+  labels for managing iterations. Describe a run or mesh by what it is ("the final mesh",
+  "the wall-function run"); where an automatic table would show a folder or mesh name, map
+  it with `"labels"` in the content file, and give figures display names (`--label`,
+  `--title` options of the plotting scripts).
+- **No script locations**: do not say which project script made a figure or a number, or
+  where it lives. Name the method instead ("rms difference over x/c 0.02–0.98").
+- **No empty rows or placeholders** in the delivered report: a value that is not known is
+  left out (`"omit_rows"`), not shown as `--`.
+- **Only what the reader needs**: one figure per point. A detail view goes in only if it shows
+  something the overview cannot; leave out diagnostics that only mattered during the work.
+- Report the final result. Earlier attempts belong in `docs/HISTORY.md`, unless the report
+  is about the comparison itself.
+
+Content-file keys for this: `"labels"` (`{"<run or mesh name>": "display name"}`, applied to
+every automatic-table cell), `"omit_rows"` (rows to drop, by their first cell) and
+`"table_captions"` (`{"HW_TABLE": "..."}`); `"mesher"` names the mesher for mesh records
+without a mesher block.
 
 Figures: one per PNG/JPG/PDF in `out/figures/` (`--figures DIR`), in name order, with a
 placeholder caption. The LaTeX uses `\graphicspath{{../figures/}}`; the Word file embeds

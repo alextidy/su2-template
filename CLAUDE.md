@@ -59,6 +59,9 @@ python3 tools/out/report_template.py --title "..." --author "..."
 
 ## Record keeping
 
+- **Reports** follow the report rules in docs/README.md §4.7: no host names, kernels,
+  executable paths or build names; no internal run or mesh folder names; no script locations;
+  no empty rows; only the figures the reader needs.
 - Every mesh has its record `mesh/<name>.json`, every run its config header; keep both.
 - After each run, turn its *auto* entry in `docs/HISTORY.md` into a short judgement.
 - Update the README's **Progress** section (dated): what was run, what was found, decisions

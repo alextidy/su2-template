@@ -30,6 +30,7 @@ CFL, linear solver...), once or live while the run is going.
                           of each monitored quantity (default 100).
     --panels LIST         comma-separated diagnostic panels to show (default: all that have
                           data). Names: see PROJECT_PANELS below; "none" = residuals only.
+    --label NAME          display name of a run in the plot (repeat, in run order).
     --out FILE            PNG path (default out/figures/<run>_resids.png; for several runs
                           out/figures/<run1>_vs_<run2>_resids.png).
     --show                open a window (single plot mode).
@@ -860,6 +861,7 @@ def main(argv=None) -> int:
     ap.add_argument("--window", type=int, default=100)
     ap.add_argument("--panels", default=None)
     ap.add_argument("--out", type=Path, default=None)
+    ap.add_argument("--label", action="append", default=[], help="display name of a run, in run order (repeat)")
     ap.add_argument("--show", action="store_true")
     ap.add_argument("--no-save", action="store_true")
     ap.add_argument("--status", action="store_true",
@@ -910,6 +912,8 @@ def main(argv=None) -> int:
 
     out = a.out or default_out(a.runs)
     labels = [(p if p.is_dir() else p.parent).name for p in a.runs]
+    if a.label:  # display names, in run order
+        labels = a.label + labels[len(a.label):]
 
     def load():
         runs = []
